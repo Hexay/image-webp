@@ -505,6 +505,8 @@ impl<R: BufRead + Seek> WebPDecoder<R> {
                         Ok(Some(chunk)) => {
                             let mut cursor = Cursor::new(chunk);
                             cursor.read_exact(&mut info.background_color_hint)?;
+                            // The file stores blue, green, red, alpha.
+                            info.background_color_hint.swap(0, 2);
                             self.loop_count = match cursor.read_u16::<LittleEndian>()? {
                                 0 => LoopCount::Forever,
                                 n => LoopCount::Times(NonZeroU16::new(n).unwrap()),
@@ -556,6 +558,8 @@ impl<R: BufRead + Seek> WebPDecoder<R> {
     }
 
     /// Get the background color specified in the image file if the image is extended and animated webp.
+    ///
+    /// The color is in RGBA order, as in [`set_background_color`](Self::set_background_color).
     pub fn background_color_hint(&self) -> Option<[u8; 4]> {
         if let ImageKind::Extended(info) = &self.kind {
             Some(info.background_color_hint)
@@ -564,7 +568,7 @@ impl<R: BufRead + Seek> WebPDecoder<R> {
         }
     }
 
-    /// Sets the background color if the image is an extended and animated webp.
+    /// Sets the background color, in RGBA order, if the image is an extended and animated webp.
     pub fn set_background_color(&mut self, color: [u8; 4]) -> Result<(), DecodingError> {
         if let ImageKind::Extended(info) = &mut self.kind {
             info.background_color = Some(color);

@@ -279,3 +279,36 @@ fn reset_animation_restores_initial_canvas() {
         "frame 1 after reset_animation differs from the first decode"
     );
 }
+
+#[test]
+fn background_color_hint_is_rgba() {
+    fn chunk(name: &[u8; 4], data: &[u8]) -> Vec<u8> {
+        let mut chunk = name.to_vec();
+        chunk.extend((data.len() as u32).to_le_bytes());
+        chunk.extend(data);
+        chunk
+    }
+
+    let mut still = Vec::new();
+    image_webp::WebPEncoder::new(&mut still)
+        .encode(&[0, 255, 0, 255], 1, 1, image_webp::ColorType::Rgba8)
+        .unwrap();
+
+    // A 4x4 canvas with a red background and one frame of 1x1 pixel.
+    let mut frame = vec![0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 100, 0, 0, 0];
+    frame.extend(&still[12..]);
+    let mut contents = b"WEBP".to_vec();
+    contents.extend(chunk(b"VP8X", &[0b0001_0010, 0, 0, 0, 3, 0, 0, 3, 0, 0]));
+    contents.extend(chunk(b"ANIM", &[0, 0, 255, 255, 0, 0]));
+    contents.extend(chunk(b"ANMF", &frame));
+
+    let file = chunk(b"RIFF", &contents);
+    let mut decoder = image_webp::WebPDecoder::new(Cursor::new(file)).unwrap();
+    let red = [255, 0, 0, 255];
+    assert_eq!(decoder.background_color_hint(), Some(red));
+
+    decoder.set_background_color(red).unwrap();
+    let mut buf = vec![0; decoder.output_buffer_size().unwrap()];
+    decoder.read_frame(&mut buf).unwrap();
+    assert_eq!(buf[60..], red);
+}
